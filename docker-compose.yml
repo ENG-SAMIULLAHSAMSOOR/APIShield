@@ -1,0 +1,21 @@
+services:
+  apishield:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: apishield:1.0.0
+    ports:
+      - "127.0.0.1:8767:8000"
+    environment:
+      APISHIELD_JWT_SECRET: ${APISHIELD_JWT_SECRET:?Configure a secure JWT secret}
+      APISHIELD_ALLOWED_HOSTS: ""
+    volumes:
+      - apishield_data:/app/backend/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  apishield_data:

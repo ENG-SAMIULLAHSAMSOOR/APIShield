@@ -1,0 +1,49 @@
+﻿name: APIShield CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Check dependencies
+        run: python -m pip check
+
+      - name: Run regression tests
+        shell: python
+        run: |
+          import os
+          import secrets
+          import subprocess
+          import sys
+
+          os.environ["APISHIELD_JWT_SECRET"] = secrets.token_hex(64)
+          os.environ.pop("APISHIELD_API_KEY", None)
+          os.environ.pop("APISHIELD_ALLOWED_HOSTS", None)
+
+          subprocess.check_call(
+              [sys.executable, "-m", "pytest", "tests", "-q"]
+          )
