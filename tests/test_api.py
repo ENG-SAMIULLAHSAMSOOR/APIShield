@@ -41,8 +41,8 @@ class TestAPI(unittest.TestCase):
         cls.ctx.__exit__(None, None, None)
 
     def body(self, **kw):
-        return {"base_url": self.url, "authorized": True, "username": "samsoor", "password": "samsoor123",
-                "username2": "mohaz", "password2": "mohaz123", **kw}
+        return {"base_url": self.url, "authorized": True, "username": "labuser1", "password": "labuser1-test123",
+                "username2": "labuser2", "password2": "labuser2-test123", **kw}
 
     def test_health(self):
         self.assertEqual(self.client.get("/api/health").json()["status"], "ok")
@@ -104,7 +104,7 @@ class TestAPI(unittest.TestCase):
                 finding["cvss_score"],
             )
 
-        self.assertNotIn("samsoor123", str(d))                 # secrets never persisted
+        self.assertNotIn("labuser1-test123", str(d))                 # secrets never persisted
         pdf = self.client.get(f"/api/scans/{sid}/report.pdf")
         self.assertTrue(pdf.content.startswith(b"%PDF"))
         self.assertIn("title,", self.client.get(f"/api/scans/{sid}/export.csv").text)

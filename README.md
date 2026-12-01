@@ -1,4 +1,4 @@
-﻿# APIShield
+# APIShield
 
 ### API Security Scanner and Risk Assessment Platform
 
@@ -158,3 +158,22 @@ Samiullah Samsoor
 ## Citation
 
 Citation metadata is available in CITATION.cff.
+
+## Research Evaluation
+
+APIShield is a research-oriented API security assessment tool
+covering selected OWASP API Security Top 10 (2023) categories.
+
+A controlled synthetic laboratory evaluation established
+18 ground-truth cases through direct HTTP verification.
+
+The scanner classified 17 cases correctly, with one
+inconclusive outcome. Conditional accuracy was 100% and
+classification coverage was 94.44%.
+
+Four positive findings were confirmed and five were possible.
+These results do not establish universal detection accuracy.
+
+See the [research evaluation](docs/evaluation/README.md)
+and [publication validation](docs/PUBLICATION_VALIDATION.md)
+for methodology, evidence and limitations.

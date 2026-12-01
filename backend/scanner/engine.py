@@ -106,6 +106,17 @@ def run_scan(cfg: ScanConfig) -> ScanResult:
     if login_requests:
         res.check_records.append({
             "check": "test-account-login",
+            "assessment_type": "authentication_control",
+            "authentication_result": (
+                "SUCCESSFUL"
+                if (not cfg.username or t1)
+                and (not cfg.username2 or t2)
+                and not any(
+                    r.get("outcome") == "ERROR"
+                    for r in client.request_records
+                )
+                else "UNSUCCESSFUL_OR_INCONCLUSIVE"
+            ),
             "status": "ERROR" if any(r.get("outcome") == "ERROR" for r in client.request_records) else (
                 "NOT_DETECTED" if (not cfg.username or t1) and (not cfg.username2 or t2) else "INCONCLUSIVE"
             ),

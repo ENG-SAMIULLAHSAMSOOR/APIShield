@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 import threading
 from pathlib import Path
 
@@ -21,10 +21,10 @@ def start_lab(mode):
 def scan_config(url):
     return ScanConfig(
         base_url=url,
-        username="samsoor",
-        password="samsoor123",
-        username2="mohaz",
-        password2="mohaz123",
+        username="labuser1",
+        password="labuser1-test123",
+        username2="labuser2",
+        password2="labuser2-test123",
     )
 
 def test_accuracy_metrics():

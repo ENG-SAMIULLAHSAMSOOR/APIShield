@@ -459,7 +459,7 @@
           <section class="card dashboard-panel posture-panel">
             <div class="section-heading"><div><span class="section-mark">POSTURE ANALYSIS</span><h2>Security risk score</h2></div></div>
             <div class="dashboard-posture"><div class="gauge-wrap">${gauge(stats.posture, stats.grade)}</div><div class="gauge-note"><b>Grade ${esc(stats.grade)}</b><p>${esc(gradeExplanation(stats.grade))}</p><small>Weighted score based on current findings.</small></div></div>
-            <div class="rating-pair">${ratingBar("OWASP check coverage", coverage, `${testedCategories} of ${categories.length} categories tested`, "blue")}<div class="rating-item"><div class="rating-copy"><span>Secure targets</span><strong>${numeric(stats.secure_apis)} / ${numeric(stats.targets)}</strong></div><div class="rating-track" role="img" aria-label="${numeric(stats.secure_apis)} of ${numeric(stats.targets)} targets have no findings"><span class="rating-fill rating-green" data-w="${numeric(stats.targets) ? numeric(stats.secure_apis) / numeric(stats.targets) * 100 : 0}"></span></div><small>Latest completed scan per target</small></div></div>
+            <div class="rating-pair">${ratingBar("OWASP check coverage", coverage, `${testedCategories} of ${categories.length} categories tested`, "blue")}<div class="rating-item"><div class="rating-copy"><span>Targets with no findings</span><strong>${numeric(stats.secure_apis)} / ${numeric(stats.targets)}</strong></div><div class="rating-track" role="img" aria-label="${numeric(stats.secure_apis)} of ${numeric(stats.targets)} targets have no findings"><span class="rating-fill rating-green" data-w="${numeric(stats.targets) ? numeric(stats.secure_apis) / numeric(stats.targets) * 100 : 0}"></span></div><small>Latest completed scan per target</small></div></div>
             <p class="grade-scale"><span>A 90–100</span><span>B 80–89</span><span>C 70–79</span><span>D 60–69</span><span>E 50–59</span><span>F below 50</span></p>
           </section>
           <section class="card dashboard-panel coverage-panel"><div class="section-heading"><div><span class="section-mark">OWASP API TOP 10</span><h2>Category coverage</h2></div><a class="text-link" href="#findings">Review findings</a></div>
@@ -524,6 +524,8 @@
       : `<div class="graph-controls">${graphFilter}${dashboardMenu("Attack Surface Map")}</div><div id="attack-surface-map" class="graph-wrap">${attackSurfaceSvg(graphData)}</div><div class="graph-legend"><span class="critical"><i></i>Critical</span><span class="high"><i></i>High</span><span class="medium"><i></i>Medium</span><span class="low"><i></i>Low</span></div>`;
     const postureContent = statsError
       ? panelError(statsError)
+      : !numeric(stats?.total_scans)
+      ? panelEmpty("Not assessed: complete a scan to calculate security posture.")
       : `<div class="gauge-content">${postureRing(stats)}<div class="risk-copy"><strong>Grade ${esc(stats.grade)}</strong><p>${esc(gradeExplanation(stats.grade))}</p></div></div>`;
     const riskName = stats?.risk_level === "critical" ? "Critical" : stats?.risk_level === "high" ? "High" : stats?.risk_level === "medium" ? "Medium" : stats?.risk_level === "low" ? "Low" : stats?.risk_level === "info" ? "Info" : "None";
     const riskText = numeric(stats?.open_findings) ? `${numeric(stats.open_findings)} current finding(s) across the latest completed scan per target.` : "No open findings in the latest completed scans.";
@@ -735,8 +737,8 @@
       </section>`;
     const labCredentials = {
       "8003": ["local-test-user", "local-test-password", "", ""],
-      "8001": ["samsoor", "samsoor123", "mohaz", "mohaz123"],
-      "8002": ["samsoor", "samsoor123", "mohaz", "mohaz123"],
+      "8001": ["labuser1", "labuser1-test123", "labuser2", "labuser2-test123"],
+      "8002": ["labuser1", "labuser1-test123", "labuser2", "labuser2-test123"],
     };
     const target = document.getElementById("f-url");
     const accountFields = ["f-u1", "f-p1", "f-u2", "f-p2"].map(id => document.getElementById(id));

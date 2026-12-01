@@ -1,0 +1,43 @@
+{
+  "TP": 9,
+  "TN": 8,
+  "FP": 0,
+  "FN": 0,
+  "Total": 17,
+  "Accuracy": 1.0,
+  "Precision": 1.0,
+  "Recall": 1.0,
+  "F1": 1.0,
+  "Specificity": 1.0,
+  "False_Positive_Rate": 0.0,
+  "False_Negative_Rate": 0.0,
+  "Confusion_Matrix": [
+    [
+      8,
+      0
+    ],
+    [
+      0,
+      9
+    ]
+  ],
+  "Candidate_Cases": 18,
+  "Unresolved_Cases": 1,
+  "Classification_Coverage": 0.9444444444444444,
+  "Confirmed_Positive_Findings": 4,
+  "Possible_Positive_Findings": 5,
+  "Evaluation_Type": "Controlled synthetic laboratory comparison",
+  "Ground_Truth_Method": "Direct HTTP verification independent of scanner execution",
+  "External_Benchmark": false,
+  "Limitations": [
+    "Finding-presence classification includes possible findings.",
+    "Confirmed and possible findings are reported separately.",
+    "Unresolved outcomes are excluded from classification metrics.",
+    "The benchmark uses the same synthetic laboratories used during development.",
+    "Authentication enforcement does not establish identity disclosure.",
+    "Rate-limit results apply to the tested 25-request threshold.",
+    "Banner and header checks are security hygiene observations.",
+    "Shared scanner check records are not independent observations.",
+    "No claim of universal scanner accuracy is made."
+  ]
+}

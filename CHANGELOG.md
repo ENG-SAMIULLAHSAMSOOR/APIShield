@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 ## Version 1.0.0 - Initial Release Candidate
 
@@ -38,3 +38,15 @@ See docs/LIMITATIONS.md and SECURITY.md.
 
 This release does not claim complete OWASP API Top 10
 coverage or universal vulnerability detection accuracy.
+
+## Final Release Preparation
+
+- Hardened container dependency installation.
+- Added image-specific vulnerability assessment documentation.
+- Validated authenticated Docker scanner integration.
+- Verified database persistence across container replacement.
+- Added direct HTTP ground-truth evaluation evidence.
+- Added classification coverage and uncertainty reporting.
+- Improved empty-dashboard posture presentation.
+- Added explicit authentication-result metadata while
+  retaining existing scanner status compatibility.

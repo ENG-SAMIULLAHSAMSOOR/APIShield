@@ -257,14 +257,14 @@ class TestDatabaseReliability(unittest.TestCase):
         try:
             execute_scan(scan_id, {
                 "base_url": url,
-                "username": "samsoor",
-                "password": "samsoor123",
-                "username2": "mohaz",
-                "password2": "mohaz123",
+                "username": "labuser1",
+                "password": "labuser1-test123",
+                "username2": "labuser2",
+                "password2": "labuser2-test123",
                 "max_requests": 50,
                 "rate_limit_probe": 5,
             })
-            sensitive_values = ["samsoor123", "mohaz123", *server.tokens.keys()]
+            sensitive_values = ["labuser1-test123", "labuser2-test123", *server.tokens.keys()]
             with engine.connect() as connection:
                 for table_name in inspect(engine).get_table_names():
                     rows = connection.execute(text(f'SELECT * FROM "{table_name}"')).all()

@@ -20,10 +20,10 @@ from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 USERS = {
-    1: {"id": 1, "username": "samsoor", "password": "samsoor123", "role": "user",
-        "email": "samsoor@example.test", "ssn": "111-22-3333", "password_hash": "5f4dcc3b5aa765d61d8327deb882cf99"},
-    2: {"id": 2, "username": "mohaz", "password": "mohaz123", "role": "user",
-        "email": "mahrz@example.test", "ssn": "444-55-6666", "password_hash": "e10adc3949ba59abbe56e057f20f883e"},
+    1: {"id": 1, "username": "labuser1", "password": "labuser1-test123", "role": "user",
+        "email": "labuser1@example.test", "ssn": "111-22-3333", "password_hash": "5f4dcc3b5aa765d61d8327deb882cf99"},
+    2: {"id": 2, "username": "labuser2", "password": "labuser2-test123", "role": "user",
+        "email": "labuser2@example.test", "ssn": "444-55-6666", "password_hash": "e10adc3949ba59abbe56e057f20f883e"},
     3: {"id": 3, "username": "admin", "password": "admin123", "role": "admin",
         "email": "admin@example.test", "ssn": "777-88-9999", "password_hash": "0192023a7bbd73250516f069df18b500"},
 }

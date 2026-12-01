@@ -21,7 +21,7 @@ def start(mode):
 def cfg(url, creds=True, **kw):
     c = dict(base_url=url)
     if creds:
-        c.update(username="samsoor", password="samsoor123", username2="mohaz", password2="mohaz123")
+        c.update(username="labuser1", password="labuser1-test123", username2="labuser2", password2="labuser2-test123")
     c.update(kw)
     return ScanConfig(**c)
 
@@ -66,7 +66,7 @@ class TestAgainstLab(unittest.TestCase):
 
     def test_secret_values_never_in_evidence(self):
         blob = " ".join(f.evidence for f in run_scan(cfg(self.vurl)).findings)
-        for secret in ("5f4dcc3b5aa765d61d8327deb882cf99", "111-22-3333", "samsoor123", "mohaz123"):
+        for secret in ("5f4dcc3b5aa765d61d8327deb882cf99", "111-22-3333", "labuser1-test123", "labuser2-test123"):
             self.assertNotIn(secret, blob)
 
     def test_without_credentials_authenticated_checks_skipped(self):

@@ -4,6 +4,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 RUN groupadd --system apishield && \
@@ -11,8 +15,15 @@ RUN groupadd --system apishield && \
 
 COPY requirements.txt .
 
-RUN python -m pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --no-cache-dir --upgrade pip==26.3 setuptools==84.1.0 wheel==0.46.2 jaraco-context==6.1.0 && \
+    python -m pip install --no-cache-dir -r requirements.txt && \
+    python -m pip check
 
+# Refresh the bundled Python bootstrap wheel.
+RUN python -m pip download --no-deps --only-binary=:all: pip==26.3 -d /tmp/bootstrap && \
+    python -c "import ensurepip,pathlib,shutil; p=pathlib.Path(ensurepip.__file__).parent; b=p/'_bundled'; old=list(b.glob('pip-*.whl')); assert len(old)==1; new=next(pathlib.Path('/tmp/bootstrap').glob('pip-*.whl')); f=p/'__init__.py'; s=f.read_text(); v=ensurepip.version(); assert v in s; shutil.copy2(new,b/new.name); old[0].unlink(); f.write_text(s.replace(v,'26.3')); " && \
+    python -m ensurepip --version && \
+    rm -rf /tmp/bootstrap
 COPY backend/ ./backend/
 COPY frontend/ ./frontend/
 COPY migrations/ ./migrations/
