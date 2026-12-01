@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: apishield:1.0.0
+    image: apishield:1.0.1
     ports:
       - "127.0.0.1:8767:8000"
     environment:

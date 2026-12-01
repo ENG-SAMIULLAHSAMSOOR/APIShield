@@ -1,5 +1,14 @@
 # Changelog
 
+## Version 1.0.1 - Research and Security Validation Update
+
+- Improved authentication and authorization assessment.
+- Anonymized synthetic laboratory account identifiers.
+- Corrected dashboard behavior for unassessed targets.
+- Added research classification results and evaluation metrics.
+- Expanded security assessment and limitations documentation.
+- Improved release validation and reproducibility documentation.
+
 ## Version 1.0.0 - Initial Release Candidate
 
 ### Application

@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="APIShield", version="1.0.0",
+app = FastAPI(title="APIShield", version="1.0.1",
               description="API security scanner and risk assessment platform. Authorized targets only.",
               lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
