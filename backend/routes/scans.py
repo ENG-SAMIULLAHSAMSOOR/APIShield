@@ -314,6 +314,12 @@ def validate_advanced_options(options, url):
 
 @router.post("/scans", response_model=ScanSummary, status_code=201)
 def create_scan(body: ScanCreate, bg: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    if os.getenv("APISHIELD_CLOUD_MODE", "0") != "0":
+        raise HTTPException(
+            status_code=403,
+            detail="Live scanning is disabled in the public cloud demo."
+        )
+
     if not body.authorized:
         raise HTTPException(422, "You must confirm you are authorized to test this target")
     try:
