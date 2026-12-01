@@ -135,6 +135,9 @@ def serialize_assessments(records, secrets=()):
 
 def execute_scan(scan_id: int, cfg_dict: dict):
     """Runs in a background task with its own DB session. Test-account passwords live only in memory."""
+    if os.getenv("APISHIELD_CLOUD_MODE", "0") != "0":
+        raise RuntimeError("Scanner execution is disabled in cloud mode.")
+
     db = SessionLocal()
     secret_keys = ("password", "token", "api_key", "secret")
     secrets = [

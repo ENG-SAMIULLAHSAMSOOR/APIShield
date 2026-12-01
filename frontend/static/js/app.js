@@ -15,6 +15,8 @@
     low: "#3d8bff",
     info: "#8a94a8",
   };
+  const CLOUD_DEMO = document.documentElement.dataset.cloudDemo === "true";
+
   const SCAN_DEFAULTS = {timeout: 5, max_requests: 150};
   const SCAN_OPTIONS = {timeout: [2, 5, 10], max_requests: [50, 100, 150]};
   const main = document.getElementById("main");
@@ -48,6 +50,9 @@
   }
 
   async function api(path, options = {}, raw = false) {
+    if (CLOUD_DEMO && !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
+      throw new Error("Public demo is read-only. Live scanning requires the local research edition.");
+    }
     const headers = {...(options.headers || {})};
     const key = sessionStorage.getItem("apishield_key");
     if (key) headers["X-API-Key"] = key;
@@ -1101,7 +1106,7 @@
   }
 
   async function route() {
-    if (!sessionStorage.getItem("apishield_access") && !sessionStorage.getItem("apishield_key") && !localStorage.getItem("apishield_refresh")) {
+    if (!CLOUD_DEMO && !sessionStorage.getItem("apishield_access") && !sessionStorage.getItem("apishield_key") && !localStorage.getItem("apishield_refresh")) {
       viewAuth(location.hash === "#register" ? "register" : "login");
       return;
     }
