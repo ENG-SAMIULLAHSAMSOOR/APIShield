@@ -175,3 +175,23 @@ experimental snapshot.
 
 Browser verification and public distribution verification
 remain separate release checks.
+
+
+## APIShield v1.0.1 Final Validation
+
+- Source regression tests: 305 passed, 0 failed.
+- Deprecation warnings: 2.
+- Regression runtime: 43.74 seconds.
+- Vulnerable and fixed laboratory startup: passed.
+- Runtime health: passed.
+- OpenAPI validation: passed.
+- Security headers verified: 5.
+- Runtime UID: 999.
+- Dependency consistency: passed.
+- Missing JWT secret rejection: verified.
+- Docker Scout findings: 31.
+- SBOM packages indexed: 225.
+- Image identifier: sha256:271fd565a9adb88bb5517907a3c36d9c0d76754ca8990fcfd18c0e9f59dd1106
+- Earlier research evaluation results remain historical.
+- Residual security risks accepted after publication for controlled research use.
+- Original release tag and Docker image preserved.
