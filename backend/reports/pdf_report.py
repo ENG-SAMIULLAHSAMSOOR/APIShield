@@ -113,11 +113,20 @@ def build_pdf(scan, findings, counts, risk_level, risk_score) -> bytes:
     def fmt(date):
         return date.strftime("%Y-%m-%d %H:%M UTC") if date else "—"
 
+    synthetic_demo = (
+        str(scan.name).startswith("DEMO - ")
+        and scan.requests_made == 0
+    )
+
     grade = _grade(risk_score)
     grade_color = colors.HexColor({"A": "#15803D", "B": "#16A34A", "C": "#CA8A04",
                                    "D": "#EA580C", "E": "#C2410C", "F": "#BE123C"}[grade])
     cover = Table([
-        [_p("APIShield Security Assessment", cover_title),
+        [_p(
+            "APIShield Demonstration Report"
+            if synthetic_demo else "APIShield Security Assessment",
+            cover_title
+        ),
          _p(f"GRADE {grade}\n{risk_score}/100", grade_style)],
         [_p(f"{scan.name} · Scan #{scan.id}\nTarget: {scan.target.url}\nAssessment date: {fmt(scan.created_at)}",
             cover_meta), _p(f"Overall risk: {risk_level.upper()}", cover_meta)],
@@ -136,12 +145,23 @@ def build_pdf(scan, findings, counts, risk_level, risk_score) -> bytes:
     total = sum(counts.values())
     confirmed = sum(1 for finding in findings if finding.confidence == "confirmed")
     possible = sum(1 for finding in findings if finding.confidence != "confirmed")
-    story.append(_p(
-        f"This assessment produced {total} finding(s): " +
-        ", ".join(f"{counts.get(key, 0)} {key}" for key in ORDER) +
-        f". {confirmed} are confirmed by direct evidence and {possible} are possible indicators requiring "
-        "manual verification. The posture score follows the project's weighted severity penalty. "
-        "A clean result covers only the checks that ran and is not proof of security.", body))
+    if synthetic_demo:
+        story.append(_p(
+            "SYNTHETIC DEMONSTRATION ONLY. "
+            "No live security testing was performed. "
+            "All findings, confidence labels, scores and risk ratings "
+            "are illustrative examples, not verified vulnerabilities. "
+            f"This demonstration contains {total} sample finding(s): " +
+            ", ".join(f"{counts.get(key, 0)} {key}" for key in ORDER),
+            body
+        ))
+    else:
+        story.append(_p(
+            f"This assessment produced {total} finding(s): " +
+            ", ".join(f"{counts.get(key, 0)} {key}" for key in ORDER) +
+            f". {confirmed} are confirmed by direct evidence and {possible} are possible indicators requiring "
+            "manual verification. The posture score follows the project's weighted severity penalty. "
+            "A clean result covers only the checks that ran and is not proof of security.", body))
 
     meta = [["Started", fmt(scan.started_at)], ["Finished", fmt(scan.finished_at)],
             ["Requests sent", str(scan.requests_made)], ["Generated", fmt(datetime.now(timezone.utc))]]

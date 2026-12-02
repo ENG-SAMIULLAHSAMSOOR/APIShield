@@ -28,6 +28,8 @@ async def lifespan(app: FastAPI):
     upgrade_database()
     with SessionLocal.begin() as db:
         mark_interrupted_scans(db)
+    from backend.cloud_demo import initialize_demo
+    initialize_demo()
     yield
 
 
@@ -70,3 +72,30 @@ async def security_headers(request: Request, call_next):
         "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
         "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
     return resp
+
+
+import os as cloud_os
+
+@app.middleware("http")
+async def protect_public_demo(request, call_next):
+    if cloud_os.getenv("APISHIELD_CLOUD_MODE", "0") != "0":
+        allowed_auth = {
+            "/api/auth/login",
+            "/api/auth/refresh",
+            "/api/auth/logout",
+            "/api/v1/auth/login",
+            "/api/v1/auth/refresh",
+            "/api/v1/auth/logout",
+        }
+
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            if not (
+                request.method == "POST"
+                and request.url.path in allowed_auth
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Public demonstration is read-only."}
+                )
+
+    return await call_next(request)

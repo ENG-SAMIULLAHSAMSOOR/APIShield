@@ -49,6 +49,57 @@
     };
   }
 
+  let authRefreshPromise = null;
+
+  async function refreshSession() {
+    if (authRefreshPromise) return authRefreshPromise;
+
+    const refresh = localStorage.getItem("apishield_refresh");
+    if (!refresh) return false;
+
+    authRefreshPromise = (async () => {
+      try {
+        const response = await fetch("/api/auth/refresh", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({refresh_token: refresh}),
+        });
+
+        if (!response.ok) {
+          if (response.status === 401 &&
+              localStorage.getItem("apishield_refresh") === refresh) {
+            localStorage.removeItem("apishield_refresh");
+            sessionStorage.removeItem("apishield_access");
+          }
+          return false;
+        }
+
+        const tokens = await response.json();
+
+        if (!tokens.access_token || !tokens.refresh_token) {
+          return false;
+        }
+
+        if (localStorage.getItem("apishield_refresh") !== refresh) {
+          return false;
+        }
+
+        sessionStorage.setItem("apishield_access", tokens.access_token);
+        localStorage.setItem("apishield_refresh", tokens.refresh_token);
+
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+
+    try {
+      return await authRefreshPromise;
+    } finally {
+      authRefreshPromise = null;
+    }
+  }
+
   async function api(path, options = {}, raw = false) {
     if (CLOUD_DEMO && !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
       throw new Error("Public demo is read-only. Live scanning requires the local research edition.");
@@ -66,26 +117,20 @@
       throw new Error("Cannot reach APIShield. Check that the server is running.");
     }
     if (response.status === 401) {
-      const refresh = localStorage.getItem("apishield_refresh");
-      if (refresh && !options._authRetry) {
-        try {
-          const refreshResponse = await fetch("/api/auth/refresh", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({refresh_token: refresh}),
-          });
-          if (refreshResponse.ok) {
-            const tokens = await refreshResponse.json();
-            sessionStorage.setItem("apishield_access", tokens.access_token);
-            localStorage.setItem("apishield_refresh", tokens.refresh_token);
-            return api(path, {...options, _authRetry: true}, raw);
-          }
-        } catch {}
-        localStorage.removeItem("apishield_refresh");
-        sessionStorage.removeItem("apishield_access");
+      if (!options._authRetry) {
+        const currentAccess = sessionStorage.getItem("apishield_access");
+
+        if (currentAccess && currentAccess !== access) {
+          return api(path, {...options, _authRetry: true}, raw);
+        }
+
+        if (await refreshSession()) {
+          return api(path, {...options, _authRetry: true}, raw);
+        }
       }
       throw new Error("Authentication required.");
     }
+
     if (!response.ok) {
       let message = `Request failed (${response.status})`;
       try {
