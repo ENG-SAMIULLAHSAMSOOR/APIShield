@@ -1,5 +1,6 @@
 """Dashboard statistics (pure functions: no web framework needed, easy to test)."""
 from collections import Counter
+from backend.risk.assessment import assessment_health, assessment_score, assessment_risk
 
 from backend.risk.catalog import CATALOG, OWASP_2023
 from backend.risk.scoring import SEVERITY_ORDER, WEIGHTS, risk_level, risk_score
@@ -33,7 +34,7 @@ def build_stats(scans) -> dict:
         trend.append({
             "id": scan.id,
             "name": scan.name,
-            "score": risk_score([f.severity for f in scan.findings]),
+            "score": assessment_score(scan),
             "targets": len(seen_targets),
             "open_findings": len(scan.findings),
             "confirmed": sum(1 for f in scan.findings if f.confidence == "confirmed"),
@@ -43,19 +44,28 @@ def build_stats(scans) -> dict:
     for s in latest.values():
         sev = [f.severity for f in s.findings]
         target_rows.append({"scan_id": s.id, "url": s.target.url, "findings": len(sev),
-                            "risk_level": risk_level(sev), "score": risk_score(sev)})
-    target_rows.sort(key=lambda t: t["score"])
+                            "risk_level": assessment_risk(s), "score": assessment_score(s)})
+    target_rows.sort(key=lambda t: (
+        -SEVERITY_ORDER.index(t["risk_level"])
+        if t["risk_level"] in SEVERITY_ORDER else 1,
+        t["score"] if t["score"] is not None else 101,
+        -t["findings"],
+    ))
     posture = max(0, 100 - 2 * sum(WEIGHTS.get(f.severity, 0) for f in current))
+    valid_targets = [s for s in latest.values() if assessment_health(s)["valid"]]
+    posture_valid = bool(latest) and len(valid_targets) == len(latest)
     return {
+        "valid_assessments": len(valid_targets),
+        "incomplete_assessments": len(latest) - len(valid_targets),
         "total_scans": len(scans), "running": sum(1 for s in scans if s.status in ("queued", "running")),
         "targets": len(latest), "open_findings": len(current),
         "confirmed": sum(1 for f in current if f.confidence == "confirmed"),
         "severity": sev_counts(current),
         "critical_risks": sum(1 for f in current if f.severity == "critical"),
         "high_risks": sum(1 for f in current if f.severity == "high"),
-        "secure_apis": sum(1 for target in target_rows if target["findings"] == 0),
-        "risk_level": risk_level([f.severity for f in current]),
-        "posture": posture, "grade": grade(posture),
+        "secure_apis": sum(1 for s in valid_targets if not s.findings),
+        "risk_level": risk_level([f.severity for f in current]) if current or posture_valid else "unknown",
+        "posture": posture if posture_valid else None, "grade": grade(posture) if posture_valid else "N/A",
         "top_issues": [{"title": t, "count": n} for t, n in titles.most_common(6)],
         "owasp": [{"id": k, "name": v, "count": owasp.get(k, 0), "tested": k in TESTED} for k, v in OWASP_2023.items()],
         "trend": trend,

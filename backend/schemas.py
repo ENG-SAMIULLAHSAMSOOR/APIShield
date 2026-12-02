@@ -45,7 +45,8 @@ class ScanSummary(BaseModel):
     error: Optional[str]
     counts: dict
     risk_level: str
-    risk_score: int
+    risk_score: Optional[int]
+    assessment_health: dict = Field(default_factory=dict)
 
 
 class ScanDetail(ScanSummary):

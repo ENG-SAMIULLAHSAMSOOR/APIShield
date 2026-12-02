@@ -20,6 +20,7 @@ from backend.database import (
 from backend.models import Finding, Scan, Target, User
 from backend.reports.pdf_report import build_pdf
 from backend.risk.activity import build_activity
+from backend.risk.assessment import assessment_health, assessment_score, assessment_risk
 from backend.risk.graph import build_graph
 from backend.risk.stats import build_stats
 from backend.risk.scoring import SEVERITY_ORDER, risk_level, risk_score
@@ -48,7 +49,8 @@ def _summary(scan: Scan) -> dict:
     return dict(id=scan.id, name=scan.name, target_url=scan.target.url, status=scan.status,
                 created_at=as_utc(scan.created_at), started_at=as_utc(scan.started_at), finished_at=as_utc(scan.finished_at),
                 requests_made=scan.requests_made or 0, error=scan.error, counts=_counts(scan.findings),
-                risk_level=risk_level(sev), risk_score=risk_score(sev))
+                risk_level=assessment_risk(scan), risk_score=assessment_score(scan),
+                assessment_health=assessment_health(scan))
 
 
 def _get_scan(db: Session, scan_id: int, user: User = None) -> Scan:
@@ -392,7 +394,9 @@ def report_pdf(scan_id: int, db: Session = Depends(get_db), user: User = Depends
     order = {k: i for i, k in enumerate(reversed(SEVERITY_ORDER))}
     fs = sorted(s.findings, key=lambda f: order.get(f.severity, 9))
     sev = [f.severity for f in fs]
-    pdf = build_pdf(s, fs, _counts(fs), risk_level(sev), risk_score(sev))
+    if assessment_score(s) is None:
+        raise HTTPException(409, "Assessment incomplete. Download JSON evidence or rerun the assessment.")
+    pdf = build_pdf(s, fs, _counts(fs), assessment_risk(s), assessment_score(s))
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="apishield-scan-{s.id}.pdf"'})
 

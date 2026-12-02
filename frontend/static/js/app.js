@@ -16,9 +16,6 @@
     info: "#8a94a8",
   };
   const CLOUD_DEMO = document.documentElement.dataset.cloudDemo === "true";
-  const INTERACTIVE_MODE =
-    document.documentElement.dataset.interactiveMode === "true";
-
 
   const SCAN_DEFAULTS = {timeout: 5, max_requests: 150};
   const SCAN_OPTIONS = {timeout: [2, 5, 10], max_requests: [50, 100, 150]};
@@ -52,7 +49,31 @@
     };
   }
 
+
+  // APISHIELD_FRONTEND_FINAL_V1
+
+  async function boundedFetch(url, options = {}) {
+    const signal = options.signal
+      ? AbortSignal.any([
+          options.signal,
+          AbortSignal.timeout(15000)
+        ])
+      : AbortSignal.timeout(15000);
+
+    try {
+      return await fetch(url, {...options, signal});
+    } catch (error) {
+      if (error.name === "TimeoutError") {
+        throw new Error(
+          "Request timed out. Please try again."
+        );
+      }
+      throw error;
+    }
+  }
+
   let authRefreshPromise = null;
+
 
   async function refreshSession() {
     if (authRefreshPromise) return authRefreshPromise;
@@ -62,7 +83,7 @@
 
     authRefreshPromise = (async () => {
       try {
-        const response = await fetch("/api/auth/refresh", {
+        const response = await boundedFetch("/api/auth/refresh", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({refresh_token: refresh}),
@@ -104,10 +125,7 @@
   }
 
   async function api(path, options = {}, raw = false) {
-    if (CLOUD_DEMO &&
-        !(INTERACTIVE_MODE && path === "/lab-scans" &&
-          (options.method || "GET").toUpperCase() === "POST") &&
-        !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
+    if (CLOUD_DEMO && !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
       throw new Error("Public demo is read-only. Live scanning requires the local research edition.");
     }
     const headers = {...(options.headers || {})};
@@ -118,7 +136,7 @@
     if (options.body) headers["Content-Type"] = "application/json";
     let response;
     try {
-      response = await fetch("/api" + path, {...options, headers});
+      response = await boundedFetch("/api" + path, {...options, headers});
     } catch {
       throw new Error("Cannot reach APIShield. Check that the server is running.");
     }
@@ -273,19 +291,21 @@
   const panelEmpty = message => `<div class="panel-state">${esc(message)}</div>`;
 
   function postureRing(stats) {
-    const score = Math.max(0, Math.min(100, numeric(stats.posture)));
+    const unavailable = stats.posture == null;
+    const score = unavailable ? 0 :
+      Math.max(0, Math.min(100, numeric(stats.posture)));
     const radius = 46, circumference = 2 * Math.PI * radius;
     const offset = circumference * (1 - score / 100);
-    return `<svg class="posture-ring" viewBox="0 0 120 120" role="img" aria-label="Security posture score ${score} percent, grade ${esc(stats.grade)}">
+    return `<svg class="posture-ring" viewBox="0 0 120 120" role="img" aria-label="${unavailable ? "Security posture not assessed" : `Security posture score ${score} percent, grade ${esc(stats.grade)}`}">
       <defs><linearGradient id="posture-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#2de2c8"/></linearGradient></defs>
       <circle cx="60" cy="60" r="${radius}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="8"/>
       <circle cx="60" cy="60" r="${radius}" fill="none" stroke="url(#posture-gradient)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 60 60)"/>
-      <text class="gauge-percent" x="60" y="58">${score}%</text><text class="gauge-grade" x="60" y="77">GRADE ${esc(stats.grade)}</text></svg>`;
+      <text class="gauge-percent" x="60" y="58">${unavailable ? "N/A" : `${score}%`}</text><text class="gauge-grade" x="60" y="77">GRADE ${esc(stats.grade)}</text></svg>`;
   }
 
   function riskArc(stats) {
     const risk = stats.risk_level || "none";
-    const label = risk === "critical" ? "Critical" : risk === "high" ? "High" : risk === "medium" ? "Medium" : risk === "none" ? "None" : risk === "info" ? "Info" : "Low";
+    const label = risk === "unknown" ? "Unknown" : risk === "critical" ? "Critical" : risk === "high" ? "High" : risk === "medium" ? "Medium" : risk === "none" ? "None" : risk === "info" ? "Info" : "Low";
     const value = {critical: 1, high: .75, medium: .5, low: .25, info: .15, none: 0}[risk] || 0;
     const color = severityColor(risk);
     const radius = 47, circumference = 2 * Math.PI * radius, arc = circumference * .72;
@@ -309,7 +329,25 @@
   }
 
   function attackSurfaceSvg(graph, selectedSeverity = "all") {
-    if (!graph?.targets?.length) return panelEmpty("No scanned targets yet. Start an authorized scan to map the attack surface.");
+    if (!graph?.targets?.length) return `<div class="panel-state">
+      <div>
+        <svg viewBox="0 0 320 140"
+          style="width:min(320px,100%);opacity:.5"
+          aria-hidden="true">
+          <g fill="none" stroke="#557985" stroke-width="1.5">
+            <circle cx="60" cy="70" r="22"/>
+            <circle cx="260" cy="25" r="12"/>
+            <circle cx="260" cy="70" r="12"/>
+            <circle cx="260" cy="115" r="12"/>
+            <path d="M85 70H140M180 25H245M180 70H245M180 115H245"
+              stroke-dasharray="5 6"/>
+          </g>
+        </svg>
+        <h3>No scanned targets yet</h3>
+        <p>Your attack surface will appear after an assessment.</p>
+        <a class="btn sm" href="#scan">Start your first scan</a>
+      </div>
+    </div>`;
     const matchingLinks = graph.links.filter(link => selectedSeverity === "all" || link.severity === selectedSeverity);
     const targetIds = new Set(matchingLinks.map(link => link.source));
     const categoryIds = new Set(matchingLinks.map(link => link.target));
@@ -426,6 +464,8 @@
   }
 
   async function viewDashboard() {
+
+
     main.innerHTML = loading("Loading security overview…");
     const [stats, recentScans] = await Promise.all([api("/stats"), api("/scans?limit=8")]);
     if (!stats.total_scans) {
@@ -561,6 +601,7 @@
     const scansError = scansResult.status === "rejected" ? scansResult.reason.message : "";
     const graphError = graphResult.status === "rejected" ? graphResult.reason.message : "";
     const activityError = activityResult.status === "rejected" ? activityResult.reason.message : "";
+
     const history = stats?.trend || [];
     const severity = stats?.severity || {};
     const kpis = [
@@ -578,15 +619,79 @@
     const graphContent = graphError
       ? panelError(graphError)
       : `<div class="graph-controls">${graphFilter}${dashboardMenu("Attack Surface Map")}</div><div id="attack-surface-map" class="graph-wrap">${attackSurfaceSvg(graphData)}</div><div class="graph-legend"><span class="critical"><i></i>Critical</span><span class="high"><i></i>High</span><span class="medium"><i></i>Medium</span><span class="low"><i></i>Low</span></div>`;
-    const postureContent = statsError
-      ? panelError(statsError)
-      : !numeric(stats?.total_scans)
-      ? panelEmpty("Not assessed: complete a scan to calculate security posture.")
-      : `<div class="gauge-content">${postureRing(stats)}<div class="risk-copy"><strong>Grade ${esc(stats.grade)}</strong><p>${esc(gradeExplanation(stats.grade))}</p></div></div>`;
-    const riskName = stats?.risk_level === "critical" ? "Critical" : stats?.risk_level === "high" ? "High" : stats?.risk_level === "medium" ? "Medium" : stats?.risk_level === "low" ? "Low" : stats?.risk_level === "info" ? "Info" : "None";
+
+const assessedTargets = numeric(stats?.valid_assessments);
+const incompleteTargets = numeric(stats?.incomplete_assessments);
+
+const scoredTargets = (stats?.vulnerable_targets || [])
+  .filter(target => target.score != null);
+
+const availableScore = scoredTargets.length
+  ? Math.round(
+      scoredTargets.reduce(
+        (sum, target) => sum + Number(target.score), 0
+      ) / scoredTargets.length
+    )
+  : null;
+
+const displayScore = stats?.posture != null
+  ? Number(stats.posture)
+  : availableScore;
+
+const displayGrade = displayScore == null ? "N/A"
+  : displayScore >= 90 ? "A"
+  : displayScore >= 80 ? "B"
+  : displayScore >= 70 ? "C"
+  : displayScore >= 60 ? "D"
+  : displayScore >= 50 ? "E" : "F";
+
+const postureContent = statsError
+  ? panelError(statsError)
+  : displayScore == null
+    ? `<div class="gauge-content">
+        ${postureRing({posture:null, grade:"N/A"})}
+        <div class="risk-copy">
+          <h3>${numeric(stats?.total_scans)
+            ? "Assessment incomplete"
+            : "Ready to assess"}</h3>
+          <p>No valid posture score is available yet.</p>
+          <a class="btn sm" href="#scan">Start a scan</a>
+        </div>
+      </div>`
+    : `<div class="gauge-content">
+        ${postureRing({
+          posture: displayScore,
+          grade: displayGrade
+        })}
+        <div class="risk-copy">
+          <strong>${stats.posture == null
+            ? "Partial posture"
+            : "Overall posture"}</strong>
+          <p>${stats.posture == null
+            ? `Average of ${scoredTargets.length} available target scores.`
+            : "Weighted score from current findings."}</p>
+          <p>${assessedTargets} assessed target(s)</p>
+          <p>${incompleteTargets} incomplete target(s)</p>
+          <p>Based on executed checks only.</p>
+          <a class="text-link" href="#reports">
+            Review assessments
+          </a>
+        </div>
+      </div>`;
+
+const riskName = stats?.risk_level === "critical" ? "Critical" : stats?.risk_level === "high" ? "High" : stats?.risk_level === "medium" ? "Medium" : stats?.risk_level === "low" ? "Low" : stats?.risk_level === "info" ? "Info" : "None";
     const riskText = numeric(stats?.open_findings) ? `${numeric(stats.open_findings)} current finding(s) across the latest completed scan per target.` : "No open findings in the latest completed scans.";
     const riskContent = statsError
       ? panelError(statsError)
+      : stats?.risk_level === "unknown"
+      ? `<div class="gauge-content">
+        ${riskArc({risk_level:"unknown"})}
+        <div class="risk-copy">
+          <strong>Not assessed</strong>
+          <p>Complete valid security checks to determine risk.</p>
+          <a class="btn ghost sm" href="#scan">Start assessment</a>
+        </div>
+      </div>`
       : `<div class="gauge-content">${riskArc(stats)}<div class="risk-copy"><strong>${riskName} risk</strong><p>${esc(riskText)}</p></div></div>`;
     const streamContent = activityError
       ? panelError(activityError)
@@ -653,180 +758,6 @@
         activityInFlight = false;
       }
     }, 5000);
-  }
-
-
-  function configureInteractiveScanner() {
-    const get = id => document.getElementById(id);
-    const form = get("scan-form");
-    const target = get("f-url");
-    const go = get("f-go");
-    const error = get("form-err");
-
-    let mode = "vulnerable";
-
-    const notice = document.createElement("p");
-    notice.className = "form-hint";
-    notice.textContent =
-      "Interactive laboratory edition: select an authorized built-in laboratory. " +
-      "Test credentials and security limits are managed by the server. " +
-      "External targets, custom credentials, JWT lab, ZAP and rate-limit testing are unavailable.";
-
-    form.prepend(notice);
-
-    target.readOnly = true;
-
-    const managedFields = [
-      "f-name",
-      "f-u1", "f-p1", "f-u2", "f-p2",
-      "f-admin-user", "f-admin-pass",
-      "f-ownership", "f-identity",
-      "f-admin-path", "f-properties", "f-zap"
-    ];
-
-    managedFields.forEach(id => {
-      const field = get(id);
-      if (field) {
-        field.disabled = true;
-        field.title = "Managed by laboratory security policy";
-      }
-    });
-
-    function selectLab(selected) {
-      mode = selected;
-
-      target.value = `http://${mode}.laboratory.invalid`;
-
-      get("f-name").value =
-        mode === "vulnerable"
-          ? "Vulnerable API Assessment"
-          : "Fixed API Assessment";
-
-      get("f-auth").checked = false;
-
-      get("f-u1").value = "Server-managed test account 1";
-      get("f-u2").value = "Server-managed test account 2";
-      get("f-p1").value = "";
-      get("f-p2").value = "";
-
-      get("f-ownership").checked = true;
-      get("f-properties").value = "password_hash, ssn";
-
-      main.querySelectorAll("[data-preset]").forEach(button => {
-        const active =
-          button.dataset.preset ===
-          (mode === "vulnerable" ? "8001" : "8002");
-
-        button.setAttribute("aria-pressed", String(active));
-      });
-    }
-
-    main.querySelectorAll("[data-preset]").forEach(button => {
-      const preset = button.dataset.preset;
-
-      if (preset === "8003") {
-        button.disabled = true;
-        button.textContent = "JWT lab - Local edition only";
-        return;
-      }
-
-      button.textContent =
-        preset === "8001"
-          ? "Vulnerable API Laboratory"
-          : "Fixed API Laboratory";
-
-      button.addEventListener("click", () => {
-        selectLab(preset === "8001" ? "vulnerable" : "fixed");
-      });
-    });
-
-    main.querySelectorAll(".scanner-badge").forEach(badge => {
-      if (badge.textContent.includes("Loopback")) {
-        badge.textContent = "Controlled laboratory";
-      }
-    });
-
-    main.querySelectorAll("li").forEach(item => {
-      if (item.textContent.trim() === "Rate limiting") {
-        item.textContent = "Rate limiting - Disabled in this edition";
-      }
-    });
-
-    get("scanner-budget").textContent = "60";
-
-    selectLab("vulnerable");
-
-    async function refreshSummary() {
-      try {
-        const scans = await api("/scans?limit=1");
-        const latest = scans[0];
-
-        if (!form.isConnected) return;
-
-        get("scanner-last-scan").textContent =
-          latest ? `#${latest.id} ${latest.name}` : "No scans yet";
-
-        get("scanner-last-status").textContent =
-          latest ? cap(latest.status) : "Not assessed";
-
-        get("scanner-requests-made").textContent =
-          latest ? String(numeric(latest.requests_made)) : "0";
-
-        get("scanner-last-risk").textContent =
-          !latest || latest.status !== "completed"
-            ? "Not assessed"
-            : latest.risk_level === "none"
-              ? "No findings"
-              : cap(latest.risk_level);
-
-      } catch (err) {
-        if (form.isConnected) {
-          get("scanner-summary-error").textContent = err.message;
-        }
-      }
-    }
-
-    refreshSummary();
-
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      error.textContent = "";
-
-      if (!get("f-auth").checked) {
-        error.innerHTML = errorBox(
-          "Confirm authorization before starting the assessment."
-        );
-        return;
-      }
-
-      go.disabled = true;
-      go.textContent = "Executing security assessment...";
-
-      try {
-        const result = await api("/lab-scans", {
-          method: "POST",
-          body: JSON.stringify({mode})
-        });
-
-        if (!result.scan_id || result.status !== "completed") {
-          throw new Error("The assessment was not saved.");
-        }
-
-        toast("Security assessment completed and saved");
-
-        if (form.isConnected) {
-          location.hash = `#results-${numeric(result.scan_id)}`;
-        }
-
-      } catch (err) {
-        if (form.isConnected) {
-          error.innerHTML = errorBox(err.message);
-        }
-      } finally {
-        go.disabled = false;
-        go.textContent = "Start scan";
-      }
-    });
   }
 
   function viewScanForm() {
@@ -965,12 +896,6 @@
           </aside>
         </div>
       </section>`;
-
-    if (INTERACTIVE_MODE) {
-      configureInteractiveScanner();
-      return;
-    }
-
     const labCredentials = {
       "8003": ["local-test-user", "local-test-password", "", ""],
       "8001": ["labuser1", "labuser1-test123", "labuser2", "labuser2-test123"],
@@ -1208,7 +1133,7 @@
         <article class="card report-cta"><div><span class="section-mark">NEXT STEP</span><h2>Run a new assessment</h2><p>Generate fresh evidence for an authorized target.</p></div><a class="btn" href="#scan">New assessment</a></article>
       </div>
       <section class="card reports-card"><div class="section-heading"><div><span class="section-mark">ASSESSMENT ARCHIVE</span><h2>Reports</h2></div><span class="quiet">${scans.length} scan(s)</span></div>
-      ${scans.length ? `<div class="report-list">${scans.map(scan => `<article class="report-row"><div class="report-ident"><a href="#results-${numeric(scan.id)}">${esc(scan.name)}</a><span class="target-url">${esc(scan.target_url)}</span><span class="report-date">${esc(fmt(scan.created_at))}</span></div><div class="report-risk">${scan.status === "completed" ? `${badge(scan.risk_level)}<span>${numeric(scan.risk_score)}/100</span>` : `<span class="status ${esc(scan.status)}">${esc(cap(scan.status))}</span>`}</div><div class="report-downloads">${reportActions(scan)}</div></article>`).join("")}</div>` : `<div class="empty-state compact"><h2>No reports yet</h2><p>Completed assessments and their exports will appear here.</p><a class="btn" href="#scan">Start a scan</a></div>`}</section>`;
+      ${scans.length ? `<div class="report-list">${scans.map(scan => `<article class="report-row"><div class="report-ident"><a href="#results-${numeric(scan.id)}">${esc(scan.name)}</a><span class="target-url">${esc(scan.target_url)}</span><span class="report-date">${esc(fmt(scan.created_at))}</span></div><div class="report-risk">${scan.status === "completed" ? `${badge(scan.risk_level)}<span>${scan.risk_score == null ? "Not assessed" : `${numeric(scan.risk_score)}/100`}</span>` : `<span class="status ${esc(scan.status)}">${esc(cap(scan.status))}</span>`}</div><div class="report-downloads">${reportActions(scan)}</div></article>`).join("")}</div>` : `<div class="empty-state compact"><h2>No reports yet</h2><p>Completed assessments and their exports will appear here.</p><a class="btn" href="#scan">Start a scan</a></div>`}</section>`;
     main.querySelectorAll("[data-download]").forEach(button => button.addEventListener("click", () => {
       const id = numeric(button.dataset.download);
       const format = button.dataset.format;
@@ -1268,7 +1193,7 @@
       main.innerHTML = `<section class="card"><div class="section-mark">SCAN #${numeric(scan.id)}</div><h2>${esc(scan.name)}</h2>${errorBox(`Assessment failed: ${scan.error || "unknown error"}`)}<a class="btn ghost" href="#reports">Back to reports</a></section>`;
       return;
     }
-    main.innerHTML = `<div class="result-summary card"><div class="section-heading"><div><span class="section-mark">COMPLETED ASSESSMENT · #${numeric(scan.id)}</span><h2>${esc(scan.name)}</h2><span class="target-url">${esc(scan.target_url)}</span></div><div class="result-actions"><button class="btn sm" type="button" data-format="pdf">Download PDF</button><button class="btn ghost sm" type="button" data-format="json">JSON</button><button class="btn ghost sm" type="button" data-format="csv">CSV</button></div></div><div class="result-meta"><span>Risk ${badge(scan.risk_level)}</span><span>Posture <b>${numeric(scan.risk_score)}/100</b></span><span>Requests <b>${numeric(scan.requests_made)}</b></span><span>Finished <b>${esc(fmt(scan.finished_at))}</b></span></div><details class="opt"><summary>Scan activity log</summary><pre>${esc(scan.log)}</pre></details></div><div class="card" id="security-assessment">
+    main.innerHTML = `<div class="result-summary card"><div class="section-heading"><div><span class="section-mark">COMPLETED ASSESSMENT · #${numeric(scan.id)}</span><h2>${esc(scan.name)}</h2><span class="target-url">${esc(scan.target_url)}</span></div><div class="result-actions"><button class="btn sm" type="button" data-format="pdf">Download PDF</button><button class="btn ghost sm" type="button" data-format="json">JSON</button><button class="btn ghost sm" type="button" data-format="csv">CSV</button></div></div><div class="result-meta"><span>Risk ${badge(scan.risk_level)}</span><span>Posture <b>${scan.risk_score == null ? "Not assessed" : `${numeric(scan.risk_score)}/100`}</b></span><span>Requests <b>${numeric(scan.requests_made)}</b></span><span>Finished <b>${esc(fmt(scan.finished_at))}</b></span></div><details class="opt"><summary>Scan activity log</summary><pre>${esc(scan.log)}</pre></details></div><div class="card" id="security-assessment">
     <h2>Security Control Assessment</h2>
     ${(scan.assessment_records || []).length
       ? (scan.assessment_records || []).map(record => `
@@ -1300,8 +1225,6 @@
   }
 
   function viewAuth(mode = "login") {
-    if (INTERACTIVE_MODE) mode = "login";
-
     pageTitle.textContent = mode === "register" ? "Create account" : "Sign in";
     main.innerHTML = `
       <section class="card auth-card">
@@ -1315,16 +1238,13 @@
         <button class="btn ghost auth-switch" type="button" id="auth-switch">${mode === "register" ? "Already have an account? Sign in" : "Create an account"}</button>
         <div id="auth-error" class="quiet" role="alert"></div>
       </section>`;
-    if (INTERACTIVE_MODE) {
-      document.getElementById("auth-switch").hidden = true;
-    }
-    document.getElementById("auth-switch").addEventListener("click", () => viewAuth(mode === "register" ? "login" : "register"));
+    document.getElementById("auth-switch").addEventListener("click", () => { location.hash = mode === "register" ? "#login" : "#register"; });
     document.getElementById("auth-form").addEventListener("submit", async event => {
       event.preventDefault();
       const email = document.getElementById("auth-email").value.trim();
       const password = document.getElementById("auth-password").value;
       try {
-        const response = await fetch(`/api/auth/${mode}`, {
+        const response = await boundedFetch(`/api/auth/${mode}`, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({email, password}),
@@ -1334,120 +1254,37 @@
         sessionStorage.setItem("apishield_access", body.access_token);
         localStorage.setItem("apishield_refresh", body.refresh_token);
         location.hash = "#dashboard";
-        route();
       } catch (error) {
         document.getElementById("auth-error").textContent = error.message;
       }
     });
   }
 
-
-  function viewInteractiveScan() {
-    main.innerHTML = `
-      <section class="card">
-        <div class="section-mark">APISHIELD INTERACTIVE SECURITY LAB</div>
-        <h2>API Vulnerability Assessment</h2>
-        <p>Execute real security checks against a controlled laboratory API.</p>
-
-        <form id="lab-scan-form" class="auth-form">
-          <label>Target environment
-            <select id="lab-mode">
-              <option value="vulnerable">Vulnerable API Laboratory</option>
-              <option value="fixed">Fixed API Laboratory</option>
-            </select>
-          </label>
-
-          <p class="quiet">
-            Maximum 60 requests per scan.
-            Five scans per account every 24 hours.
-            External targets are disabled.
-          </p>
-
-          <button class="btn" id="lab-start" type="submit">
-            Start Security Scan
-          </button>
-        </form>
-
-        <div id="lab-result" role="status" aria-live="polite"></div>
-      </section>`;
-
-    const form = document.getElementById("lab-scan-form");
-    const button = document.getElementById("lab-start");
-    const output = document.getElementById("lab-result");
-
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-
-      const mode = document.getElementById("lab-mode").value;
-
-      button.disabled = true;
-      output.innerHTML = loading("Executing API security checks...");
-
-      try {
-        const result = await api("/lab-scans", {
-          method: "POST",
-          body: JSON.stringify({mode})
-        });
-
-        const findings = result.findings || [];
-        const assessments = result.assessments || [];
-
-        output.innerHTML = `
-          <section class="card">
-            <div class="section-mark">REAL LABORATORY RESULTS</div>
-            <h2>Scan completed</h2>
-            <p>Environment: ${esc(result.mode)}</p>
-            <p>HTTP requests: ${numeric(result.requests_made)}</p>
-            <h3>${findings.length} findings</h3>
-
-            ${findings.length ? findings.map(finding => `
-              <section class="card">
-                ${badge(finding.severity)}
-                <h3>${esc(finding.title)}</h3>
-                <p>${esc(finding.check_id)}</p>
-              </section>
-            `).join("") : `
-              <p>No findings from the executed checks.
-              This does not prove complete security.</p>
-            `}
-
-            <h3>Assessment records</h3>
-
-            ${assessments.map(record => `
-              <p>${esc(record.check)}:
-                <strong>${esc(record.status)}</strong>
-                (${numeric(record.requests)} requests)
-              </p>
-            `).join("")}
-          </section>`;
-
-
-        const actions = document.createElement("div");
-
-        actions.innerHTML = `
-          <a class="btn" href="#results-${numeric(result.scan_id)}">
-            View Full Security Report
-          </a>
-          <a class="btn ghost" href="#dashboard">
-            View Updated Dashboard
-          </a>
-        `;
-
-        output.appendChild(actions);
-
-        toast("Security scan saved successfully");
-
-
-      } catch (error) {
-        output.innerHTML = errorBox(error.message);
-      } finally {
-        button.disabled = false;
-      }
-    });
-  }
-
   async function route() {
-    if ((!CLOUD_DEMO || INTERACTIVE_MODE) && !sessionStorage.getItem("apishield_access") && !sessionStorage.getItem("apishield_key") && !localStorage.getItem("apishield_refresh")) {
+    clearTimeout(pollTimer);
+    clearInterval(activityTimer);
+    activityTimer = null;
+    dashboardRequestId += 1;
+
+    const requestedPage = location.hash;
+
+    if (!CLOUD_DEMO &&
+        ["#login", "#register"].includes(requestedPage)) {
+      viewAuth(
+        requestedPage === "#register"
+          ? "register" : "login"
+      );
+      return;
+    }
+
+    const allowedRoute =
+      /^#(dashboard|scan|findings|reports|history|settings|results-\d+)$/;
+
+    if (!allowedRoute.test(requestedPage)) {
+      history.replaceState(null, "", "#dashboard");
+    }
+
+    if (!CLOUD_DEMO && !sessionStorage.getItem("apishield_access") && !sessionStorage.getItem("apishield_key") && !localStorage.getItem("apishield_refresh")) {
       viewAuth(location.hash === "#register" ? "register" : "login");
       return;
     }
@@ -1467,9 +1304,7 @@
       history: "Security Reports", scan: "API Scanner", settings: "Settings", results: "Scan Results",
     })[routeName] || "Dashboard";
     try {
-      if (routeName === "scan") {
-        viewScanForm();
-      }
+      if (routeName === "scan") viewScanForm();
       else if (routeName === "findings") await viewFindings();
       else if (routeName === "reports" || routeName === "history") await viewReports();
       else if (routeName === "settings") viewSettings();
@@ -1493,7 +1328,7 @@
     const refresh = localStorage.getItem("apishield_refresh");
     if (refresh) {
       try {
-        await fetch("/api/auth/logout", {
+        await boundedFetch("/api/auth/logout", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
