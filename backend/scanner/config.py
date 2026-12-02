@@ -38,6 +38,7 @@ class ScanConfig:
     error_probe_path: str = "/api/orders/abc"
 
     rate_limit_probe: int = 25
+    enable_rate_limit_testing: bool = True
     max_requests: int = 150
     timeout: float = 5.0
     use_zap: bool = False

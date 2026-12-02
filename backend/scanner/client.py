@@ -1,6 +1,31 @@
 """Guarded HTTP client: allow-list on every request, timeouts, request budget, no redirects, logging."""
 import time
 import requests
+from backend.deployment import is_interactive
+from backend.cloud_policy import CLOUD_POLICY
+
+
+class ResponseSizeExceeded(requests.RequestException):
+    pass
+
+
+def read_bounded_response(response, limit):
+    with response:
+        content = bytearray()
+
+        for chunk in response.iter_content(chunk_size=8192):
+            if len(content) + len(chunk) > limit:
+                raise ResponseSizeExceeded(
+                    "Response exceeded cloud safety limit"
+                )
+
+            content.extend(chunk)
+
+        response._content = bytes(content)
+        response._content_consumed = True
+
+    return response
+
 
 from backend.scanner.auth_checks import _sensitive_keys
 from backend.scanner.http_checks import STACK_PATTERNS
@@ -39,8 +64,30 @@ class ScanClient:
         self.count += 1
         t0 = time.time()
         try:
-            r = self.session.request(method, self.base_url + path, headers=headers,
-                                     timeout=self.timeout, allow_redirects=False, **kw)
+            if is_interactive():
+                kw.pop("stream", None)
+                headers["Accept-Encoding"] = "identity"
+
+                r = self.session.request(
+                    method, self.base_url + path,
+                    headers=headers,
+                    timeout=self.timeout,
+                    allow_redirects=False,
+                    stream=True,
+                    **kw
+                )
+
+                r = read_bounded_response(
+                    r, CLOUD_POLICY.max_response_bytes
+                )
+            else:
+                r = self.session.request(
+                    method, self.base_url + path,
+                    headers=headers,
+                    timeout=self.timeout,
+                    allow_redirects=False,
+                    **kw
+                )
             self.log(f"{method} {path} -> {r.status_code} ({(time.time() - t0) * 1000:.0f} ms)")
             json_valid = False
             json_structure_valid = False

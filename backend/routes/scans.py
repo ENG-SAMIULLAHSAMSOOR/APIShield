@@ -32,6 +32,8 @@ from backend.scanner.validators import (
 )
 from backend.schemas import ScanCreate, ScanDetail, ScanSummary
 from backend.security import require_user
+from backend.cloud_security import require_isolated_scanner
+from backend.deployment import is_interactive
 
 router = APIRouter(prefix="/api")
 
@@ -135,6 +137,7 @@ def serialize_assessments(records, secrets=()):
 
 def execute_scan(scan_id: int, cfg_dict: dict):
     """Runs in a background task with its own DB session. Test-account passwords live only in memory."""
+    require_isolated_scanner()
     if os.getenv("APISHIELD_CLOUD_MODE", "0") != "0":
         raise RuntimeError("Scanner execution is disabled in cloud mode.")
 
@@ -322,6 +325,9 @@ def create_scan(body: ScanCreate, bg: BackgroundTasks, db: Session = Depends(get
             status_code=403,
             detail="Live scanning is disabled in the public cloud demo."
         )
+
+    if is_interactive():
+        raise HTTPException(503, "Isolated scanner is not ready.")
 
     if not body.authorized:
         raise HTTPException(422, "You must confirm you are authorized to test this target")

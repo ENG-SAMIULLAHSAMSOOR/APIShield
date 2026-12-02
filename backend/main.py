@@ -16,6 +16,9 @@ from backend.database import SessionLocal, mark_interrupted_scans, upgrade_datab
 from backend.routes.scans import router as scans_router
 from backend.routes.auth import router as auth_router
 from backend.security import get_jwt_secret
+from backend.cloud_security import validate_cloud_configuration
+from backend.deployment import is_interactive
+from backend.routes.lab_scans import router as lab_scans_router
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -24,12 +27,14 @@ log = logging.getLogger("apishield")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_cloud_configuration()
     get_jwt_secret()
     upgrade_database()
     with SessionLocal.begin() as db:
         mark_interrupted_scans(db)
     from backend.cloud_demo import initialize_demo
-    initialize_demo()
+    if not is_interactive():
+        initialize_demo()
     yield
 
 
@@ -50,7 +55,11 @@ def health():
 
 @app.get("/", include_in_schema=False)
 def index(request: Request):
-    return templates.TemplateResponse(request, "dashboard.html")
+    return templates.TemplateResponse(
+        request,
+        "dashboard.html",
+        {"interactive_mode": is_interactive()}
+    )
 
 
 @app.exception_handler(Exception)
@@ -78,6 +87,10 @@ import os as cloud_os
 
 @app.middleware("http")
 async def protect_public_demo(request, call_next):
+    if is_interactive() and request.method == "POST":
+        if request.url.path == "/api/lab-scans":
+            return await call_next(request)
+
     if cloud_os.getenv("APISHIELD_CLOUD_MODE", "0") != "0":
         allowed_auth = {
             "/api/auth/login",
@@ -99,3 +112,6 @@ async def protect_public_demo(request, call_next):
                 )
 
     return await call_next(request)
+
+
+app.include_router(lab_scans_router)

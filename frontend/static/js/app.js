@@ -16,6 +16,9 @@
     info: "#8a94a8",
   };
   const CLOUD_DEMO = document.documentElement.dataset.cloudDemo === "true";
+  const INTERACTIVE_MODE =
+    document.documentElement.dataset.interactiveMode === "true";
+
 
   const SCAN_DEFAULTS = {timeout: 5, max_requests: 150};
   const SCAN_OPTIONS = {timeout: [2, 5, 10], max_requests: [50, 100, 150]};
@@ -101,7 +104,10 @@
   }
 
   async function api(path, options = {}, raw = false) {
-    if (CLOUD_DEMO && !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
+    if (CLOUD_DEMO &&
+        !(INTERACTIVE_MODE && path === "/lab-scans" &&
+          (options.method || "GET").toUpperCase() === "POST") &&
+        !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
       throw new Error("Public demo is read-only. Live scanning requires the local research edition.");
     }
     const headers = {...(options.headers || {})};
@@ -649,6 +655,180 @@
     }, 5000);
   }
 
+
+  function configureInteractiveScanner() {
+    const get = id => document.getElementById(id);
+    const form = get("scan-form");
+    const target = get("f-url");
+    const go = get("f-go");
+    const error = get("form-err");
+
+    let mode = "vulnerable";
+
+    const notice = document.createElement("p");
+    notice.className = "form-hint";
+    notice.textContent =
+      "Interactive laboratory edition: select an authorized built-in laboratory. " +
+      "Test credentials and security limits are managed by the server. " +
+      "External targets, custom credentials, JWT lab, ZAP and rate-limit testing are unavailable.";
+
+    form.prepend(notice);
+
+    target.readOnly = true;
+
+    const managedFields = [
+      "f-name",
+      "f-u1", "f-p1", "f-u2", "f-p2",
+      "f-admin-user", "f-admin-pass",
+      "f-ownership", "f-identity",
+      "f-admin-path", "f-properties", "f-zap"
+    ];
+
+    managedFields.forEach(id => {
+      const field = get(id);
+      if (field) {
+        field.disabled = true;
+        field.title = "Managed by laboratory security policy";
+      }
+    });
+
+    function selectLab(selected) {
+      mode = selected;
+
+      target.value = `http://${mode}.laboratory.invalid`;
+
+      get("f-name").value =
+        mode === "vulnerable"
+          ? "Vulnerable API Assessment"
+          : "Fixed API Assessment";
+
+      get("f-auth").checked = false;
+
+      get("f-u1").value = "Server-managed test account 1";
+      get("f-u2").value = "Server-managed test account 2";
+      get("f-p1").value = "";
+      get("f-p2").value = "";
+
+      get("f-ownership").checked = true;
+      get("f-properties").value = "password_hash, ssn";
+
+      main.querySelectorAll("[data-preset]").forEach(button => {
+        const active =
+          button.dataset.preset ===
+          (mode === "vulnerable" ? "8001" : "8002");
+
+        button.setAttribute("aria-pressed", String(active));
+      });
+    }
+
+    main.querySelectorAll("[data-preset]").forEach(button => {
+      const preset = button.dataset.preset;
+
+      if (preset === "8003") {
+        button.disabled = true;
+        button.textContent = "JWT lab - Local edition only";
+        return;
+      }
+
+      button.textContent =
+        preset === "8001"
+          ? "Vulnerable API Laboratory"
+          : "Fixed API Laboratory";
+
+      button.addEventListener("click", () => {
+        selectLab(preset === "8001" ? "vulnerable" : "fixed");
+      });
+    });
+
+    main.querySelectorAll(".scanner-badge").forEach(badge => {
+      if (badge.textContent.includes("Loopback")) {
+        badge.textContent = "Controlled laboratory";
+      }
+    });
+
+    main.querySelectorAll("li").forEach(item => {
+      if (item.textContent.trim() === "Rate limiting") {
+        item.textContent = "Rate limiting - Disabled in this edition";
+      }
+    });
+
+    get("scanner-budget").textContent = "60";
+
+    selectLab("vulnerable");
+
+    async function refreshSummary() {
+      try {
+        const scans = await api("/scans?limit=1");
+        const latest = scans[0];
+
+        if (!form.isConnected) return;
+
+        get("scanner-last-scan").textContent =
+          latest ? `#${latest.id} ${latest.name}` : "No scans yet";
+
+        get("scanner-last-status").textContent =
+          latest ? cap(latest.status) : "Not assessed";
+
+        get("scanner-requests-made").textContent =
+          latest ? String(numeric(latest.requests_made)) : "0";
+
+        get("scanner-last-risk").textContent =
+          !latest || latest.status !== "completed"
+            ? "Not assessed"
+            : latest.risk_level === "none"
+              ? "No findings"
+              : cap(latest.risk_level);
+
+      } catch (err) {
+        if (form.isConnected) {
+          get("scanner-summary-error").textContent = err.message;
+        }
+      }
+    }
+
+    refreshSummary();
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      error.textContent = "";
+
+      if (!get("f-auth").checked) {
+        error.innerHTML = errorBox(
+          "Confirm authorization before starting the assessment."
+        );
+        return;
+      }
+
+      go.disabled = true;
+      go.textContent = "Executing security assessment...";
+
+      try {
+        const result = await api("/lab-scans", {
+          method: "POST",
+          body: JSON.stringify({mode})
+        });
+
+        if (!result.scan_id || result.status !== "completed") {
+          throw new Error("The assessment was not saved.");
+        }
+
+        toast("Security assessment completed and saved");
+
+        if (form.isConnected) {
+          location.hash = `#results-${numeric(result.scan_id)}`;
+        }
+
+      } catch (err) {
+        if (form.isConnected) {
+          error.innerHTML = errorBox(err.message);
+        }
+      } finally {
+        go.disabled = false;
+        go.textContent = "Start scan";
+      }
+    });
+  }
+
   function viewScanForm() {
     main.innerHTML = `
       <section class="scanner-shell">
@@ -785,6 +965,12 @@
           </aside>
         </div>
       </section>`;
+
+    if (INTERACTIVE_MODE) {
+      configureInteractiveScanner();
+      return;
+    }
+
     const labCredentials = {
       "8003": ["local-test-user", "local-test-password", "", ""],
       "8001": ["labuser1", "labuser1-test123", "labuser2", "labuser2-test123"],
@@ -1114,6 +1300,8 @@
   }
 
   function viewAuth(mode = "login") {
+    if (INTERACTIVE_MODE) mode = "login";
+
     pageTitle.textContent = mode === "register" ? "Create account" : "Sign in";
     main.innerHTML = `
       <section class="card auth-card">
@@ -1127,6 +1315,9 @@
         <button class="btn ghost auth-switch" type="button" id="auth-switch">${mode === "register" ? "Already have an account? Sign in" : "Create an account"}</button>
         <div id="auth-error" class="quiet" role="alert"></div>
       </section>`;
+    if (INTERACTIVE_MODE) {
+      document.getElementById("auth-switch").hidden = true;
+    }
     document.getElementById("auth-switch").addEventListener("click", () => viewAuth(mode === "register" ? "login" : "register"));
     document.getElementById("auth-form").addEventListener("submit", async event => {
       event.preventDefault();
@@ -1150,8 +1341,113 @@
     });
   }
 
+
+  function viewInteractiveScan() {
+    main.innerHTML = `
+      <section class="card">
+        <div class="section-mark">APISHIELD INTERACTIVE SECURITY LAB</div>
+        <h2>API Vulnerability Assessment</h2>
+        <p>Execute real security checks against a controlled laboratory API.</p>
+
+        <form id="lab-scan-form" class="auth-form">
+          <label>Target environment
+            <select id="lab-mode">
+              <option value="vulnerable">Vulnerable API Laboratory</option>
+              <option value="fixed">Fixed API Laboratory</option>
+            </select>
+          </label>
+
+          <p class="quiet">
+            Maximum 60 requests per scan.
+            Five scans per account every 24 hours.
+            External targets are disabled.
+          </p>
+
+          <button class="btn" id="lab-start" type="submit">
+            Start Security Scan
+          </button>
+        </form>
+
+        <div id="lab-result" role="status" aria-live="polite"></div>
+      </section>`;
+
+    const form = document.getElementById("lab-scan-form");
+    const button = document.getElementById("lab-start");
+    const output = document.getElementById("lab-result");
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+
+      const mode = document.getElementById("lab-mode").value;
+
+      button.disabled = true;
+      output.innerHTML = loading("Executing API security checks...");
+
+      try {
+        const result = await api("/lab-scans", {
+          method: "POST",
+          body: JSON.stringify({mode})
+        });
+
+        const findings = result.findings || [];
+        const assessments = result.assessments || [];
+
+        output.innerHTML = `
+          <section class="card">
+            <div class="section-mark">REAL LABORATORY RESULTS</div>
+            <h2>Scan completed</h2>
+            <p>Environment: ${esc(result.mode)}</p>
+            <p>HTTP requests: ${numeric(result.requests_made)}</p>
+            <h3>${findings.length} findings</h3>
+
+            ${findings.length ? findings.map(finding => `
+              <section class="card">
+                ${badge(finding.severity)}
+                <h3>${esc(finding.title)}</h3>
+                <p>${esc(finding.check_id)}</p>
+              </section>
+            `).join("") : `
+              <p>No findings from the executed checks.
+              This does not prove complete security.</p>
+            `}
+
+            <h3>Assessment records</h3>
+
+            ${assessments.map(record => `
+              <p>${esc(record.check)}:
+                <strong>${esc(record.status)}</strong>
+                (${numeric(record.requests)} requests)
+              </p>
+            `).join("")}
+          </section>`;
+
+
+        const actions = document.createElement("div");
+
+        actions.innerHTML = `
+          <a class="btn" href="#results-${numeric(result.scan_id)}">
+            View Full Security Report
+          </a>
+          <a class="btn ghost" href="#dashboard">
+            View Updated Dashboard
+          </a>
+        `;
+
+        output.appendChild(actions);
+
+        toast("Security scan saved successfully");
+
+
+      } catch (error) {
+        output.innerHTML = errorBox(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   async function route() {
-    if (!CLOUD_DEMO && !sessionStorage.getItem("apishield_access") && !sessionStorage.getItem("apishield_key") && !localStorage.getItem("apishield_refresh")) {
+    if ((!CLOUD_DEMO || INTERACTIVE_MODE) && !sessionStorage.getItem("apishield_access") && !sessionStorage.getItem("apishield_key") && !localStorage.getItem("apishield_refresh")) {
       viewAuth(location.hash === "#register" ? "register" : "login");
       return;
     }
@@ -1171,7 +1467,9 @@
       history: "Security Reports", scan: "API Scanner", settings: "Settings", results: "Scan Results",
     })[routeName] || "Dashboard";
     try {
-      if (routeName === "scan") viewScanForm();
+      if (routeName === "scan") {
+        viewScanForm();
+      }
       else if (routeName === "findings") await viewFindings();
       else if (routeName === "reports" || routeName === "history") await viewReports();
       else if (routeName === "settings") viewSettings();

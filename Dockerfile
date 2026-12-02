@@ -25,6 +25,7 @@ RUN python -m pip download --no-deps --only-binary=:all: pip==26.3 -d /tmp/boots
     python -m ensurepip --version && \
     rm -rf /tmp/bootstrap
 COPY backend/ ./backend/
+COPY lab/ ./lab/
 COPY frontend/ ./frontend/
 COPY migrations/ ./migrations/
 COPY alembic.ini .

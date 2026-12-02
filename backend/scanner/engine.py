@@ -231,7 +231,10 @@ def run_scan(cfg: ScanConfig) -> ScanResult:
             "Dedicated local JWT lab and valid test account required"
         )
 
-    found += safe("rate-limit", auth_checks.check_rate_limit, client, cfg)   # last: it is the noisiest
+    if cfg.enable_rate_limit_testing:
+        found += safe("rate-limit", auth_checks.check_rate_limit, client, cfg)
+    else:
+        skipped("rate-limit", "Disabled by cloud safety policy")   # last: it is the noisiest
     if cfg.use_zap:
         found += run_zap(client.base_url, log)
 
